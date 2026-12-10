@@ -15,9 +15,10 @@ use futures::channel::oneshot;
 use serde::{Deserialize, Serialize};
 
 const WORKER_SOURCE: &str = include_str!("worker.py");
+const TABLE_CONVERTER_SOURCE: &str = include_str!("table_converter.py");
 
 /// Result of converting one file. Image links in `markdown` are relative to `dir`.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Conversion {
     pub markdown: String,
     pub dir: PathBuf,
@@ -30,7 +31,7 @@ pub struct Conversion {
 impl Conversion {
     /// Writes the Markdown to `target` and copies its images next to it,
     /// so the relative links keep working.
-    pub fn save_to(&self, target: &Path) -> Result<()> {
+    pub fn save_markdown_to(&self, target: &Path, markdown: &str) -> Result<()> {
         let target_dir = target.parent().context("target has no parent folder")?;
         for rel in &self.images {
             let dest = target_dir.join(rel);
@@ -40,7 +41,7 @@ impl Conversion {
             std::fs::copy(self.dir.join(rel), &dest)
                 .with_context(|| format!("copying image {rel}"))?;
         }
-        std::fs::write(target, self.markdown.as_bytes())?;
+        std::fs::write(target, markdown.as_bytes())?;
         Ok(())
     }
 }
@@ -54,7 +55,6 @@ struct Job {
 #[derive(Clone)]
 pub struct Converter {
     jobs: mpsc::Sender<Job>,
-    description: String,
 }
 
 impl Converter {
@@ -66,20 +66,17 @@ impl Converter {
         std::fs::create_dir_all(&run_dir)?;
         let script = run_dir.join("worker.py");
         std::fs::write(&script, WORKER_SOURCE)?;
+        std::fs::write(run_dir.join("table_converter.py"), TABLE_CONVERTER_SOURCE)?;
 
         let (process, ready) = Process::spawn_first_working(&script)?;
-        let description = format!("MarkItDown {} via {}", ready.version, process.python);
+        eprintln!("MarkItDown {} via {}", ready.version, process.python);
 
         let (jobs, rx) = mpsc::channel::<Job>();
         std::thread::Builder::new()
             .name("markitdown-worker".into())
             .spawn(move || worker_loop(process, script, run_dir, rx))?;
 
-        Ok(Self { jobs, description })
-    }
-
-    pub fn describe(&self) -> &str {
-        &self.description
+        Ok(Self { jobs })
     }
 
     /// Queues a conversion; resolves when the worker answers.
@@ -102,7 +99,7 @@ fn worker_loop(mut process: Process, script: PathBuf, run_dir: PathBuf, rx: mpsc
 
         // The process may have crashed (e.g. a native library aborted). Restart once and retry.
         if matches!(&result, Err(RequestError::Io(_))) {
-            if let Ok((fresh, _)) = Process::spawn(&process.python, &script) {
+            if let Ok((fresh, _)) = Process::spawn(&process.python, &script, process.bundled) {
                 process = fresh;
                 result = process.request(id, &job.path, &out_dir);
             }
@@ -152,6 +149,7 @@ enum RequestError {
 
 struct Process {
     python: String,
+    bundled: bool,
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
@@ -160,36 +158,50 @@ struct Process {
 impl Drop for Process {
     fn drop(&mut self) {
         self.child.kill().ok();
+        self.child.wait().ok();
     }
 }
 
 impl Process {
     /// Tries `MARKITDOWN_PYTHON`, then `python`, `py`, `python3`.
     fn spawn_first_working(script: &Path) -> Result<(Self, Ready)> {
+        let mut errors = Vec::new();
+        let worker_name = if cfg!(windows) { "markitdown-worker.exe" } else { "markitdown-worker" };
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(base) = exe.parent() {
+                let worker = base.join("runtime").join("converter").join(worker_name);
+                if worker.is_file() {
+                    // A packaged release never silently falls back to a system Python.
+                    return Self::spawn(&worker.to_string_lossy(), script, true)
+                        .context("Bundled converter could not start. Reinstall or extract the complete release folder.");
+                }
+                if base.join("runtime").exists() {
+                    bail!("Bundled converter is missing. Extract the complete portable ZIP or reinstall the app.");
+                }
+            }
+        }
         let mut candidates: Vec<String> = Vec::new();
         if let Ok(custom) = std::env::var("MARKITDOWN_PYTHON") {
             candidates.push(custom);
         }
         candidates.extend(["python", "py", "python3"].map(String::from));
 
-        let mut errors = Vec::new();
         for python in candidates {
-            match Self::spawn(&python, script) {
+            match Self::spawn(&python, script, false) {
                 Ok(ok) => return Ok(ok),
                 Err(e) => errors.push(format!("{python}: {e}")),
             }
         }
         bail!(
-            "MarkItDown is not available.\n\nInstall it with:\n    python -m pip install \"markitdown[all]\"\n\n{}",
+            "MarkItDown is not available.\n\nUse the complete standalone release, or configure Python for development.\n\n{}",
             errors.join("\n")
         )
     }
 
-    fn spawn(python: &str, script: &Path) -> Result<(Self, Ready)> {
+    fn spawn(python: &str, script: &Path, bundled: bool) -> Result<(Self, Ready)> {
         let mut cmd = Command::new(python);
-        cmd.arg("-u")
-            .arg(script)
-            .env("PYTHONUTF8", "1")
+        if !bundled { cmd.arg("-u").arg(script); }
+        cmd.env("PYTHONUTF8", "1")
             .env("PYTHONIOENCODING", "utf-8")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -211,7 +223,7 @@ impl Process {
         if !ready.ready {
             bail!(ready.error.unwrap_or_else(|| "failed to load MarkItDown".into()));
         }
-        Ok((Self { python: python.to_owned(), child, stdin, stdout }, ready))
+        Ok((Self { python: python.to_owned(), bundled, child, stdin, stdout }, ready))
     }
 
     fn request(&mut self, id: u64, path: &Path, out_dir: &Path) -> Result<Conversion, RequestError> {
@@ -260,7 +272,7 @@ fn friendly_error(raw: &str, path: &Path) -> String {
         "\n\nThe file is damaged, password-protected, or encrypted by a sensitivity label. \
          Try opening it in Word and using Save As to make a fresh .docx."
     } else if raw.contains("MissingDependency") {
-        "\n\nInstall all converters with: python -m pip install \"markitdown[all]\""
+        "\n\nThis format requires an optional converter. Use a release that includes it."
     } else {
         ""
     };
@@ -285,7 +297,7 @@ mod tests {
         let out = std::env::temp_dir().join(format!("markitdown-gpui-test-{}", std::process::id()));
         std::fs::create_dir_all(&out).unwrap();
         let target = out.join("result.md");
-        conversion.save_to(&target).expect("saves");
+        conversion.save_markdown_to(&target, &conversion.markdown).expect("saves");
 
         let saved = std::fs::read_to_string(&target).unwrap();
         for rel in &conversion.images {

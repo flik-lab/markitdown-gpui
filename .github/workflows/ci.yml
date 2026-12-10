@@ -1,0 +1,108 @@
+name: Build and security
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  source-security:
+    name: Source security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Python static security (Bandit)
+        run: |
+          python -m pip install -r packaging/security-requirements.txt
+          python -m bandit -r src -ll
+      - name: Secret scan (Gitleaks)
+        run: |
+          go install github.com/zricethezav/gitleaks/v8@v8.24.2
+          "$(go env GOPATH)/bin/gitleaks" git --redact --log-opts="--all" .
+
+  build:
+    name: Build ${{ matrix.platform }} x64
+    needs: source-security
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            os: windows-2022
+          - platform: Linux
+            os: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Linux system dependencies
+        if: runner.os == 'Linux'
+        run: bash scripts/install-linux-deps.sh
+      - name: Install Rust and audit tool
+        shell: bash
+        run: |
+          rustup show
+          rustup toolchain install stable --profile minimal
+          cargo +stable install cargo-audit --version 0.22.2 --locked
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+      - name: Windows audit, test and package
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\scripts\build-windows.ps1 -SecurityCheck -Installer
+      - name: Linux audit, test and package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/build-linux.sh --security-check
+      - name: Record resolved Rust lockfile
+        if: always()
+        shell: bash
+        run: |
+          if ! git diff --quiet -- Cargo.lock; then
+            echo '::warning::Cargo.lock was updated. Commit the resolved lockfile after a successful build.'
+          fi
+      - name: Upload resolved Cargo.lock
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Cargo-lock-${{ matrix.platform }}
+          path: Cargo.lock
+          retention-days: 14
+          if-no-files-found: error
+      - name: Upload Windows standalone
+        if: success() && runner.os == 'Windows'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: MarkItDown-Windows-x64
+          path: |
+            dist/MarkItDown-Portable-x64.zip
+            dist/MarkItDown-Setup-x64.exe
+          if-no-files-found: error
+      - name: Upload Linux standalone
+        if: success() && runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: MarkItDown-Linux-x64
+          path: dist/MarkItDown-Linux-x64.tar.gz
+          if-no-files-found: error

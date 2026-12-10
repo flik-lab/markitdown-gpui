@@ -1,0 +1,8 @@
+MarkItDown Workspace — Linux x86_64
+Extract the entire tar.gz and run ./MarkItDown from the extracted directory.
+Keep runtime/converter next to the executable.
+No Python, pip, or Rust installation is required for the bundled converter.
+Built on Ubuntu 24.04; other distributions are not verified. Requires a compatible
+GNU/Linux desktop (X11 or Wayland), system libraries, and working Vulkan drivers.
+Rules: $XDG_CONFIG_HOME/MarkItDown/rules.json or ~/.config/MarkItDown/rules.json.
+Optional formats may need external tools or online services.

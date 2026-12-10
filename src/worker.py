@@ -70,7 +70,7 @@ class ImageSink:
 
     def add_bytes(self, data, ext):
         # The same picture used several times in a document is stored once.
-        key = hashlib.sha1(data).hexdigest()
+        key = hashlib.sha256(data).hexdigest()
         if key in self.by_hash:
             return self.by_hash[key]
         os.makedirs(self.abs_dir, exist_ok=True)
@@ -255,8 +255,27 @@ def convert(req):
             f"Recovered {kept} parts; lost {len(lost)}" + (f": {shown}" if lost else "") + "."
         )
 
-    result = MD.convert(source, keep_data_uris=True)
-    markdown = extract_data_uris(result.text_content or "", sink)
+    from table_converter import has_docx_tables, prepare_html, restore_tables
+    if ext == ".docx" and has_docx_tables(source):
+        import mammoth
+        with open(source, "rb") as doc:
+            html_result = mammoth.convert_to_html(doc)
+        prepared, tables = prepare_html(html_result.value, sink, PLACEHOLDER_PNG)
+        html_path = os.path.join(out_dir, "_tables_source.html")
+        try:
+            with open(html_path, "w", encoding="utf-8") as f:
+                f.write('<html><head><meta charset="utf-8"></head><body>' + prepared + '</body></html>')
+            result = MD.convert(html_path, keep_data_uris=True)
+            markdown = restore_tables(extract_data_uris(result.text_content or "", sink), tables)
+        finally:
+            if os.path.exists(html_path):
+                os.remove(html_path)
+        messages = [m.message for m in html_result.messages if m.type == "warning"]
+        if messages:
+            warning = " ".join(filter(None, [warning, "DOCX conversion: " + "; ".join(messages[:3])]))
+    else:
+        result = MD.convert(source, keep_data_uris=True)
+        markdown = extract_data_uris(result.text_content or "", sink)
     if ext == ".pdf":
         markdown = markdown.rstrip() + "\n" + pdf_images(path, sink)
     if source != path:

@@ -1,0 +1,6 @@
+MarkItDown Workspace
+Extract the entire folder and double-click MarkItDown.exe.
+Keep runtime/converter next to the application. Do not move only the EXE.
+Python, pip and Rust are not required on the end-user computer.
+Rules are stored in %APPDATA%\MarkItDown\rules.json.
+Some optional conversion formats may require external tools or online services.
