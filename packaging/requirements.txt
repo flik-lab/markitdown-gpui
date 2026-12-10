@@ -3,7 +3,7 @@ markitdown[all]==0.1.5
 pyinstaller==6.16.0
 # DOCX table preservation (also dependencies of MarkItDown)
 mammoth>=1.9,<2
-beautifulsoup4>=4.12,<5
+beautifulsoup4>=4.15.0,<5
 markdownify>=0.14,<2
 # Safe XML parsing for untrusted DOCX documents.
 defusedxml==0.7.1
