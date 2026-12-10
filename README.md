@@ -53,7 +53,7 @@ Download the successful job's artifacts under **Actions â†’ Build and security â
 | MarkItDown-Linux-x64 | Portable tar.gz |
 | Cargo-lock-Windows / Cargo-lock-Linux | Lockfile after dependency resolution (diagnostic; may be unchanged if resolution failed) |
 
-The workflow does not publish GitHub Releases or sign binaries. The original lockfile is stale; the scripts resolve it via `cargo fetch` and then audit, test and compile with `--locked`. Commit the resolved Cargo.lock after a successful build. Until then builds are not fully reproducible, and Python transitive dependencies are not locked. Dependabot proposes weekly Cargo, pip and GitHub Actions updates. See `SECURITY.md` for scope and limitations.
+The workflow does not publish GitHub Releases or sign binaries. The included Cargo.lock is a legacy resolution seed. The build scripts first run `scripts/resolve-rust-lock.py` to refresh known vulnerable/yanked versions using Cargo, then resolve remaining manifest changes with `cargo fetch`. The resulting lockfile is audited, and tests and compilation use `--locked`. Commit the resolved Cargo.lock from a successful CI build (available as a diagnostic artifact). Until then builds are not fully reproducible, and Python transitive dependencies are not locked. Dependabot proposes weekly Cargo, pip and GitHub Actions updates. See `SECURITY.md` for scope and limitations.
 
 ## Architecture
 

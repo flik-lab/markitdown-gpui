@@ -60,3 +60,11 @@
 - Python table unit tests, shell syntax, generated fixture structure, YAML parsing and Python syntax can be checked locally; native builds, full frozen-worker tests, security scans, signing and clean-machine GUI tests remain unverified here.
 - Linux target is Ubuntu 24.04 x64, not a universal Linux binary. Confirm shared libraries, Vulkan, graphical environment and launch on a clean VM.
 - Resolve and commit Cargo.lock before treating the build as reproducible. Python transitive packages are not locked.
+
+## CI dependency remediation (v0.2.0)
+
+- Based on the Windows and Linux workflow failure logs: cargo audit detected three serde_json advisories and one url advisory. Python dependency audit passed.
+- Raised manifest security floors for serde_json and url. Allowed Cargo to select non-yanked serde releases without assuming an unverified version. Added targeted legacy lock migration before audit on both platforms.
+- Updated SHA-pinned checkout, setup-python and upload-artifact to versions verified to use Node.js 24. All security checks and build gates remain active.
+- The shipped Cargo.lock is the existing seed, not a verified new resolution. Cargo and registry access are unavailable in the editing environment; actual lock resolution, Rust tests, cargo audit, and Windows/Linux builds must be verified in CI.
+- Local validation: Python table tests (8 passing), simulated lock migration checks, TOML and workflow parsing, Python and Bash syntax and ZIP integrity.

@@ -17,7 +17,9 @@ Invoke-Checked $Python @('-m','pip','install','--upgrade','pip')
 Invoke-Checked $Python @('-m','pip','install','-r','packaging/requirements.txt')
 Invoke-Checked $Python @('-m','pip','check')
 Invoke-Checked $Python @('tests/test_table_converter.py')
-# Resolve the existing lockfile once; audit and compile precisely that resolution.
+# Refresh known vulnerable/yanked entries in the legacy lockfile before auditing.
+Invoke-Checked $Python @('scripts/resolve-rust-lock.py')
+# Audit and compile precisely the resulting resolution.
 Invoke-Checked 'cargo' @('fetch','--target','x86_64-pc-windows-msvc')
 if ($SecurityCheck) {
     $SecurityVenv = Join-Path $Build 'security-venv'

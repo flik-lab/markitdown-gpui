@@ -16,6 +16,7 @@ if [[ ! -x "$PYTHON" ]]; then "${PYTHON_BIN:-python3.12}" -m venv "$VENV"; fi
 "$PYTHON" -m pip install -r packaging/requirements.txt
 "$PYTHON" -m pip check
 "$PYTHON" tests/test_table_converter.py
+"$PYTHON" scripts/resolve-rust-lock.py
 cargo fetch --target x86_64-unknown-linux-gnu
 if $security; then
     AUDIT_PYTHON="$BUILD/security-venv/bin/python"
