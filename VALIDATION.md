@@ -68,3 +68,10 @@
 - Updated SHA-pinned checkout, setup-python and upload-artifact to versions verified to use Node.js 24. All security checks and build gates remain active.
 - The shipped Cargo.lock is the existing seed, not a verified new resolution. Cargo and registry access are unavailable in the editing environment; actual lock resolution, Rust tests, cargo audit, and Windows/Linux builds must be verified in CI.
 - Local validation: Python table tests (8 passing), simulated lock migration checks, TOML and workflow parsing, Python and Bash syntax and ZIP integrity.
+
+## Frozen worker packaging fix (0.2.0)
+
+- Addressed CI worker startup error `MagikaError: model dir not found` by adding `--collect-all magika` and `--collect-binaries onnxruntime` on both platforms.
+- Added installed-versus-bundled Magika model asset checks to the existing smoke test, before worker initialization and after staging. No hardcoded model version.
+- Local checks: eight table unit tests, synthetic model asset check (complete, missing and truncated), Python compilation, Bash syntax, archive integrity.
+- Not run locally: PyInstaller build, actual frozen-worker startup, Rust compilation or CI security audit. FFmpeg is not bundled; audio support remains conditional.

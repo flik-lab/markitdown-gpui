@@ -79,3 +79,7 @@ cargo test -- --ignored
 See `VALIDATION.md` for the manual release acceptance checklist and known limitations. This source candidate has not been compiled or run as a desktop application in the delivery environment; it is not a verified release.
 
 [MIT](LICENSE)
+
+### Frozen worker resources
+
+Both platform build scripts explicitly collect Magika package resources (including model files) and ONNX Runtime native libraries. The smoke test compares bundled model assets against the build environment before starting the worker, and is repeated on the staged runtime. Audio conversion can still require FFmpeg; it is not bundled by this fix.

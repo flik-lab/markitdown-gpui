@@ -1,5 +1,6 @@
 """Smoke-test the frozen worker protocol from a release folder on Windows or Linux."""
 import json
+import importlib.util
 import struct
 import zlib
 import os
@@ -51,8 +52,27 @@ def make_table_docx(path):
         z.writestr("word/media/image1.png", png)
 
 
+def verify_model_assets(source_models, bundled_models):
+    """Check the frozen data against the installed Magika model directory."""
+    assets = [p.relative_to(source_models) for p in source_models.rglob("*")
+              if p.is_file() and p.suffix not in {".py", ".pyc", ".pyo"}
+              and "__pycache__" not in p.parts]
+    if not assets:
+        raise RuntimeError(f"No Magika model assets in build environment: {source_models}")
+    missing = [str(p) for p in assets if not (bundled_models / p).is_file()
+               or (bundled_models / p).stat().st_size != (source_models / p).stat().st_size]
+    if missing:
+        raise RuntimeError("Frozen Magika model assets missing or incomplete: " + ", ".join(missing))
+    print(f"Magika model assets verified: {len(assets)} files.")
+
+
 def run(worker):
     worker = Path(worker).resolve(strict=True)
+    spec = importlib.util.find_spec("magika")
+    if spec is None or not spec.submodule_search_locations:
+        raise RuntimeError("Magika must be installed in the build/test environment.")
+    source_models = Path(next(iter(spec.submodule_search_locations))) / "models"
+    verify_model_assets(source_models, worker.parent / "_internal" / "magika" / "models")
     with tempfile.TemporaryDirectory(prefix="markitdown-smoke-") as temp:
         root = Path(temp)
         html = root / "report.html"

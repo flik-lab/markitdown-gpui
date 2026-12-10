@@ -32,7 +32,7 @@ if ($SecurityCheck) {
     Invoke-Checked 'cargo' @('audit','--file','Cargo.lock')
 }
 $WorkerDist = Join-Path $Build 'worker-dist'
-Invoke-Checked $Python @('-m','PyInstaller','--noconfirm','--clean','--onedir','--console','--name','markitdown-worker','--distpath',$WorkerDist,'--workpath',(Join-Path $Build 'worker-work'),'--specpath',$Build,'--collect-all','markitdown','--collect-all','pdfminer','--collect-all','mammoth','--collect-all','markdownify','--recursive-copy-metadata','markitdown','src/worker.py')
+Invoke-Checked $Python @('-m','PyInstaller','--noconfirm','--clean','--onedir','--console','--name','markitdown-worker','--distpath',$WorkerDist,'--workpath',(Join-Path $Build 'worker-work'),'--specpath',$Build,'--collect-all','markitdown','--collect-all','pdfminer','--collect-all','mammoth','--collect-all','markdownify','--collect-all','magika','--collect-binaries','onnxruntime','--recursive-copy-metadata','markitdown','src/worker.py')
 $Worker = Join-Path $WorkerDist 'markitdown-worker\markitdown-worker.exe'
 Invoke-Checked $Python @('tests/smoke_worker.py',$Worker)
 Invoke-Checked 'cargo' @('test','--release','--locked')

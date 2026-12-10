@@ -30,7 +30,8 @@ fi
     --name markitdown-worker --distpath "$BUILD/worker-dist" \
     --workpath "$BUILD/worker-work" --specpath "$BUILD" \
     --collect-all markitdown --collect-all pdfminer --collect-all mammoth \
-    --collect-all markdownify --recursive-copy-metadata markitdown src/worker.py
+    --collect-all markdownify --collect-all magika --collect-binaries onnxruntime \
+    --recursive-copy-metadata markitdown src/worker.py
 "$PYTHON" tests/smoke_worker.py "$BUILD/worker-dist/markitdown-worker/markitdown-worker"
 cargo test --release --locked
 cargo build --release --locked
