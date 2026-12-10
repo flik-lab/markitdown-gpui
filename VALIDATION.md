@@ -81,3 +81,7 @@
 - Linux: verified registry xattr 0.2.3 archive and narrow ENODATA compatibility patch applied in a local build directory. Audit the original registry lock and the patched lock, compile the patched lock, restore the registry lock on exit. No shared cache mutation or libc downgrade.
 - Windows and Linux: shared packaging script, Magika startup preflight, explicit data staging and SHA-256 verification, frozen worker smoke test and staged worker smoke test. No security bypass.
 - Native Cargo, PyInstaller, actual Magika initialization and CI are not available in the delivery environment. Only local Python/shell/config checks and synthetic regression tests are possible.
+
+## Automatic GitHub Releases
+- Added a tag-only release job gated on source security and successful Windows/Linux matrix builds. Validates the tag against Cargo.toml, downloads artifacts from the same run, checks all three binaries are present and nonempty, emits SHA256SUMS.txt and publishes using GitHub CLI. Existing releases are not overwritten.
+- Workflow YAML and embedded Bash syntax validated locally. Actual CI, token permissions, release publication and native builds remain unverified.

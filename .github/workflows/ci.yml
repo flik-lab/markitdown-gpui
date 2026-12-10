@@ -106,3 +106,56 @@ jobs:
           name: MarkItDown-Linux-x64
           path: dist/MarkItDown-Linux-x64.tar.gz
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [source-security, build]
+    if: success() && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+        with:
+          persist-credentials: false
+      - name: Validate release tag and version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PYCODE'
+          import os, re, tomllib
+          with open('Cargo.toml', 'rb') as f:
+              version = tomllib.load(f)['package']['version']
+          tag = os.environ['RELEASE_TAG']
+          if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag) or tag != f'v{version}':
+              raise SystemExit(f'Release tag {tag!r} must match Cargo.toml version v{version}')
+          PYCODE
+      - name: Download verified platform artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          mkdir -p release-assets
+          gh run download "$RUN_ID" --name MarkItDown-Windows-x64 --dir release-assets
+          gh run download "$RUN_ID" --name MarkItDown-Linux-x64 --dir release-assets
+          cd release-assets
+          for file in MarkItDown-Portable-x64.zip MarkItDown-Setup-x64.exe MarkItDown-Linux-x64.tar.gz; do
+            test -s "$file"
+          done
+          sha256sum MarkItDown-Portable-x64.zip MarkItDown-Setup-x64.exe MarkItDown-Linux-x64.tar.gz > SHA256SUMS.txt
+      - name: Publish release with binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          # Never overwrite an existing published release or its assets.
+          gh release create "$RELEASE_TAG" \
+            release-assets/MarkItDown-Portable-x64.zip \
+            release-assets/MarkItDown-Setup-x64.exe \
+            release-assets/MarkItDown-Linux-x64.tar.gz \
+            release-assets/SHA256SUMS.txt \
+            --verify-tag --title "MarkItDown $RELEASE_TAG" --generate-notes
