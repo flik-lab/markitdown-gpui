@@ -16,6 +16,7 @@ if [[ ! -x "$PYTHON" ]]; then "${PYTHON_BIN:-python3.12}" -m venv "$VENV"; fi
 "$PYTHON" -m pip install -r packaging/requirements.txt
 "$PYTHON" -m pip check
 "$PYTHON" tests/test_table_converter.py
+"$PYTHON" tests/test_build_helpers.py
 "$PYTHON" scripts/resolve-rust-lock.py
 cargo fetch --target x86_64-unknown-linux-gnu
 if $security; then
@@ -26,15 +27,19 @@ if $security; then
     "$AUDIT_PYTHON" -m pip_audit --strict --path "$site_packages"
     cargo audit --file Cargo.lock
 fi
-"$PYTHON" -m PyInstaller --noconfirm --clean --onedir --console \
-    --name markitdown-worker --distpath "$BUILD/worker-dist" \
-    --workpath "$BUILD/worker-work" --specpath "$BUILD" \
-    --collect-all markitdown --collect-all pdfminer --collect-all mammoth \
-    --collect-all markdownify --collect-all magika --collect-binaries onnxruntime \
-    --recursive-copy-metadata markitdown src/worker.py
-"$PYTHON" tests/smoke_worker.py "$BUILD/worker-dist/markitdown-worker/markitdown-worker"
-cargo test --release --locked
-cargo build --release --locked
+# Audit the original registry lock above. Use a verified, locally patched xattr
+# only for Linux; keep the portable registry lockfile for CI artifacts and Windows.
+"$PYTHON" scripts/prepare-linux-xattr.py
+cp Cargo.lock "$BUILD/Cargo.lock.registry"
+trap 'cp "$BUILD/Cargo.lock.registry" Cargo.lock' EXIT
+rust_patch='patch.crates-io.xattr.path="build/xattr-compat/xattr-0.2.3"'
+cargo --config "$rust_patch" fetch --target x86_64-unknown-linux-gnu
+# Fail closed if Cargo did not select the locally patched crate.
+"$PYTHON" -c 'import tomllib; p=tomllib.load(open("Cargo.lock","rb"))["package"]; assert any(x["name"]=="xattr" and x["version"]=="0.2.3" and "source" not in x for x in p), "xattr compatibility patch was not selected"'
+if $security; then cargo audit --file Cargo.lock; fi
+cargo --config "$rust_patch" test --release --locked
+cargo --config "$rust_patch" build --release --locked
+"$PYTHON" scripts/package-worker.py
 DIST="$ROOT/dist"
 STAGE="$DIST/MarkItDown-Linux-x64"
 rm -rf -- "$STAGE"

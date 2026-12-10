@@ -75,3 +75,9 @@
 - Added installed-versus-bundled Magika model asset checks to the existing smoke test, before worker initialization and after staging. No hardcoded model version.
 - Local checks: eight table unit tests, synthetic model asset check (complete, missing and truncated), Python compilation, Bash syntax, archive integrity.
 - Not run locally: PyInstaller build, actual frozen-worker startup, Rust compilation or CI security audit. FFmpeg is not bundled; audio support remains conditional.
+
+## Cross-platform build blocker remediation
+
+- Linux: verified registry xattr 0.2.3 archive and narrow ENODATA compatibility patch applied in a local build directory. Audit the original registry lock and the patched lock, compile the patched lock, restore the registry lock on exit. No shared cache mutation or libc downgrade.
+- Windows and Linux: shared packaging script, Magika startup preflight, explicit data staging and SHA-256 verification, frozen worker smoke test and staged worker smoke test. No security bypass.
+- Native Cargo, PyInstaller, actual Magika initialization and CI are not available in the delivery environment. Only local Python/shell/config checks and synthetic regression tests are possible.

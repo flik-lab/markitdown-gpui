@@ -1,4 +1,4 @@
-# MarkItDown Workspace (GPUI) v0.2.2 — implementation candidate
+# MarkItDown Workspace (GPUI) v0.2.0 — implementation candidate
 
 Native desktop document-to-Markdown converter and editor (Rust + GPUI), with a bundled Microsoft MarkItDown conversion worker for Windows and Linux release builds.
 
@@ -83,3 +83,9 @@ See `VALIDATION.md` for the manual release acceptance checklist and known limita
 ### Frozen worker resources
 
 Both platform build scripts explicitly collect Magika package resources (including model files) and ONNX Runtime native libraries. The smoke test compares bundled model assets against the build environment before starting the worker, and is repeated on the staged runtime. Audio conversion can still require FFmpeg; it is not bundled by this fix.
+
+### Linux xattr compatibility and worker packaging
+
+Use `bash scripts/build-linux.sh` rather than bare Cargo on Linux until the GPUI dependency chain is updated. The script audits the original registry lockfile, verifies the published xattr 0.2.3 archive checksum, then prepares a local copy using Linux/Android ENODATA. It compiles using a Cargo config patch and restores the original resolved registry lockfile at exit. No shared Cargo cache is edited, and libc is not downgraded. The original and patched lockfiles are audited when security checking is enabled. Upstream: https://github.com/zed-industries/zed/issues/67211.
+
+Both platforms now use `scripts/package-worker.py`: initialize Magika and MarkItDown before freezing, explicitly copy the installed model and configuration files into the onedir runtime, verify SHA-256 and run the same worker smoke test. Magika remains constrained by the installed MarkItDown version; pip-audit still gates packaging. No model download takes place at runtime.

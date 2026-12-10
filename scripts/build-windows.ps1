@@ -17,6 +17,7 @@ Invoke-Checked $Python @('-m','pip','install','--upgrade','pip')
 Invoke-Checked $Python @('-m','pip','install','-r','packaging/requirements.txt')
 Invoke-Checked $Python @('-m','pip','check')
 Invoke-Checked $Python @('tests/test_table_converter.py')
+Invoke-Checked $Python @('tests/test_build_helpers.py')
 # Refresh known vulnerable/yanked entries in the legacy lockfile before auditing.
 Invoke-Checked $Python @('scripts/resolve-rust-lock.py')
 # Audit and compile precisely the resulting resolution.
@@ -31,12 +32,11 @@ if ($SecurityCheck) {
     Invoke-Checked $AuditPython @('-m','pip_audit','--strict','--path',$SitePackages)
     Invoke-Checked 'cargo' @('audit','--file','Cargo.lock')
 }
-$WorkerDist = Join-Path $Build 'worker-dist'
-Invoke-Checked $Python @('-m','PyInstaller','--noconfirm','--clean','--onedir','--console','--name','markitdown-worker','--distpath',$WorkerDist,'--workpath',(Join-Path $Build 'worker-work'),'--specpath',$Build,'--collect-all','markitdown','--collect-all','pdfminer','--collect-all','mammoth','--collect-all','markdownify','--collect-all','magika','--collect-binaries','onnxruntime','--recursive-copy-metadata','markitdown','src/worker.py')
-$Worker = Join-Path $WorkerDist 'markitdown-worker\markitdown-worker.exe'
-Invoke-Checked $Python @('tests/smoke_worker.py',$Worker)
+# Compile first, so native errors do not waste a worker packaging run.
 Invoke-Checked 'cargo' @('test','--release','--locked')
 Invoke-Checked 'cargo' @('build','--release','--locked')
+$WorkerDist = Join-Path $Build 'worker-dist'
+Invoke-Checked $Python @('scripts/package-worker.py')
 $Dist = Join-Path $Root 'dist'
 $Stage = Join-Path $Dist 'MarkItDown'
 if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
