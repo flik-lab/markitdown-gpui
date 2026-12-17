@@ -8,7 +8,7 @@ repository = "https://github.com/flik-lab/markitdown-gpui"
 [dependencies]
 anyhow = "1.0.104"
 futures = "0.3.34"
-gpui = "0.2.2"
+gpui = "0.3.0"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.157"
 # Security floor for the shared transitive URL dependency (RUSTSEC-2026-0592).
